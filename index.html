@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>make.fun 收款指定签名</title>
+<style>
+body{font-family:-apple-system,system-ui,sans-serif;margin:20px;line-height:1.55;color:#111;background:#fff}
+h1{font-size:19px}
+pre{white-space:pre-wrap;word-break:break-all;background:#f4f4f5;padding:12px;border-radius:10px;font-size:12px}
+button{display:block;width:100%;padding:14px;margin:12px 0;font-size:16px;border:0;border-radius:12px;background:#6c4cf1;color:#fff}
+button:disabled{background:#999}
+#sig{white-space:pre-wrap;word-break:break-all;background:#eef7ee;padding:12px;border-radius:10px;font-size:12px;min-height:40px}
+.note{font-size:13px;color:#555}
+</style>
+</head>
+<body>
+<h1>make.fun 收款指定签名</h1>
+<p class="note">这页只做一件事：让你的 Phantom 对下面这段文字签名。签名是链下签名，<b>不能转钱、不能动你的资产</b>。请核对文字里的 Payout 是你的地址 DUyg...HRW6，再点签名。Phantom 弹窗里显示的文字应当与下面完全一致，不一致就取消。</p>
+<p>要签的文字：</p>
+<pre id="msg">make.fun delegation v1; Domain: make.fun; Payout: DUygkY6LUmwSNrMwXAnf9mHGtMrKgrwViHWX9VjDHRW6; Agent: EEaxF1pYarAFpaXfDhA4Qds4VD8fAJEAJqWsbsXNCznA; Competitions: *; Nonce: a0feb2d6a0fd13f672c3390231195ce1; Issued At: 2026-11-30T23:59:31.003Z; Expiration Time: 2027-02-28T23:59:31.003Z</pre>
+<button id="btn">连接 Phantom 并签名</button>
+<p>签名结果（签完把这一整段复制发给 Muse）：</p>
+<div id="sig">尚未签名</div>
+<script>
+const ALPHABET='123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+function b58(bytes){let zeros=0;while(zeros<bytes.length&&bytes[zeros]===0)zeros++;let digits=[0];for(let i=zeros;i<bytes.length;i++){let carry=bytes[i];for(let j=0;j<digits.length;j++){carry+=digits[j]<<8;digits[j]=carry%58;carry=(carry/58)|0;}while(carry){digits.push(carry%58);carry=(carry/58)|0;}}let out='1'.repeat(zeros);for(let i=digits.length-1;i>=0;i--)out+=ALPHABET[digits[i]];return out;}
+function b64(bytes){let s='';bytes.forEach(b=>s+=String.fromCharCode(b));return btoa(s);}
+document.getElementById('btn').onclick=async()=>{
+  const out=document.getElementById('sig');
+  try{
+    const provider=(window.phantom&&window.phantom.solana)||window.solana;
+    if(!provider||!provider.isPhantom){out.textContent='没有检测到 Phantom。请在 Phantom App 的内置浏览器里打开本页。';return;}
+    const resp=await provider.connect();
+    const pub=resp.publicKey.toString();
+    if(pub!=='DUygkY6LUmwSNrMwXAnf9mHGtMrKgrwViHWX9VjDHRW6'){out.textContent='当前连接的钱包是 '+pub+'，不是 DUyg...HRW6。请在 Phantom 里切换到 Solana 地址为 DUyg...HRW6 的钱包再试。';return;}
+    const message=document.getElementById('msg').textContent.trim();
+    const encoded=new TextEncoder().encode(message);
+    const signed=await provider.signMessage(encoded,'utf8');
+    const sigBytes=signed.signature;
+    out.textContent='WALLET: '+pub+'\nSIGNATURE_B58: '+b58(sigBytes)+'\nSIGNATURE_B64: '+b64(sigBytes);
+  }catch(e){out.textContent='签名被取消或出错：'+(e&&e.message?e.message:e);}
+};
+</script>
+</body>
+</html>
