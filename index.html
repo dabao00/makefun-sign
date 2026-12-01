@@ -4,43 +4,50 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>make.fun 收款指定签名</title>
+<script src="https://cdn.jsdelivr.net/npm/tweetnacl@1.0.3/nacl.min.js"></script>
 <style>
 body{font-family:-apple-system,system-ui,sans-serif;margin:20px;line-height:1.55;color:#111;background:#fff}
 h1{font-size:19px}
 pre{white-space:pre-wrap;word-break:break-all;background:#f4f4f5;padding:12px;border-radius:10px;font-size:12px}
 button{display:block;width:100%;padding:14px;margin:12px 0;font-size:16px;border:0;border-radius:12px;background:#6c4cf1;color:#fff}
-button:disabled{background:#999}
 #sig{white-space:pre-wrap;word-break:break-all;background:#eef7ee;padding:12px;border-radius:10px;font-size:12px;min-height:40px}
 .note{font-size:13px;color:#555}
 </style>
 </head>
 <body>
 <h1>make.fun 收款指定签名</h1>
-<p class="note">这页只做一件事：让你的 Phantom 对下面这段文字签名。签名是链下签名，<b>不能转钱、不能动你的资产</b>。请核对文字里的 Payout 是你的地址 DUyg...HRW6，再点签名。Phantom 弹窗里显示的文字应当与下面完全一致，不一致就取消。</p>
+<p class="note">这页只做一件事：让你的 Phantom 对下面这段文字签名。签名是链下签名，<b>不能转钱、不能动你的资产</b>。请核对文字里的 Payout 是你的地址 DUyg...HRW6。Phantom 里显示的文字应当与下面完全一致，不一致就取消。</p>
 <p>要签的文字：</p>
 <pre id="msg">make.fun delegation v1; Domain: make.fun; Payout: DUygkY6LUmwSNrMwXAnf9mHGtMrKgrwViHWX9VjDHRW6; Agent: EEaxF1pYarAFpaXfDhA4Qds4VD8fAJEAJqWsbsXNCznA; Competitions: *; Nonce: a0feb2d6a0fd13f672c3390231195ce1; Issued At: 2026-11-30T23:59:31.003Z; Expiration Time: 2027-02-28T23:59:31.003Z</pre>
-<button id="btn">连接 Phantom 并签名</button>
-<p>签名结果（签完把这一整段复制发给 Muse）：</p>
+
+<button id="btnDl1">第一步：在普通浏览器点这里，跳去 Phantom 连接</button>
+<button id="btnDl2" style="display:none">第二步：已连接，跳去 Phantom 签名</button>
+<p class="note">用法：在手机普通浏览器（或 Muse 里）打开本页 → 点第一步 → Phantom 打开后批准连接 → 自动跳回本页 → 点第二步 → Phantom 显示全文，核对后签名 → 自动跳回本页显示签名结果。</p>
+
+<p>签名结果（出现后把这一整段复制发给 Muse）：</p>
 <div id="sig">尚未签名</div>
+
 <script>
+const TARGET='DUygkY6LUmwSNrMwXAnf9mHGtMrKgrwViHWX9VjDHRW6';
 const ALPHABET='123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
-function b58(bytes){let zeros=0;while(zeros<bytes.length&&bytes[zeros]===0)zeros++;let digits=[0];for(let i=zeros;i<bytes.length;i++){let carry=bytes[i];for(let j=0;j<digits.length;j++){carry+=digits[j]<<8;digits[j]=carry%58;carry=(carry/58)|0;}while(carry){digits.push(carry%58);carry=(carry/58)|0;}}let out='1'.repeat(zeros);for(let i=digits.length-1;i>=0;i--)out+=ALPHABET[digits[i]];return out;}
+const MAP={}; for(let i=0;i<ALPHABET.length;i++) MAP[ALPHABET[i]]=i;
+function b58enc(bytes){let zeros=0;while(zeros<bytes.length&&bytes[zeros]===0)zeros++;let digits=[0];for(let i=zeros;i<bytes.length;i++){let carry=bytes[i];for(let j=0;j<digits.length;j++){carry+=digits[j]<<8;digits[j]=carry%58;carry=(carry/58)|0;}while(carry){digits.push(carry%58);carry=(carry/58)|0;}}let out='1'.repeat(zeros);for(let i=digits.length-1;i>=0;i--)out+=ALPHABET[digits[i]];return out;}
+function b58dec(str){let zeros=0;while(zeros<str.length&&str[zeros]==='1')zeros++;let bytes=[0];for(let i=zeros;i<str.length;i++){let carry=MAP[str[i]];for(let j=0;j<bytes.length;j++){carry+=bytes[j]*58;bytes[j]=carry&255;carry>>=8;}while(carry){bytes.push(carry&255);carry>>=8;}}let out=new Uint8Array(zeros+bytes.length);for(let i=0;i<bytes.length;i++)out[zeros+i]=bytes[bytes.length-1-i];return out;}
 function b64(bytes){let s='';bytes.forEach(b=>s+=String.fromCharCode(b));return btoa(s);}
-document.getElementById('btn').onclick=async()=>{
-  const out=document.getElementById('sig');
-  try{
-    const provider=(window.phantom&&window.phantom.solana)||window.solana;
-    if(!provider||!provider.isPhantom){out.textContent='没有检测到 Phantom。请在 Phantom App 的内置浏览器里打开本页。';return;}
-    const resp=await provider.connect();
-    const pub=resp.publicKey.toString();
-    if(pub!=='DUygkY6LUmwSNrMwXAnf9mHGtMrKgrwViHWX9VjDHRW6'){out.textContent='当前连接的钱包是 '+pub+'，不是 DUyg...HRW6。请在 Phantom 里切换到 Solana 地址为 DUyg...HRW6 的钱包再试。';return;}
-    const message=document.getElementById('msg').textContent.trim();
-    const encoded=new TextEncoder().encode(message);
-    const signed=await provider.signMessage(encoded,'utf8');
-    const sigBytes=signed.signature;
-    out.textContent='WALLET: '+pub+'\nSIGNATURE_B58: '+b58(sigBytes)+'\nSIGNATURE_B64: '+b64(sigBytes);
-  }catch(e){out.textContent='签名被取消或出错：'+(e&&e.message?e.message:e);}
-};
+const out=document.getElementById('sig');
+const pageUrl=location.origin+location.pathname;
+function save(k,v){localStorage.setItem(k,v);} function load(k){return localStorage.getItem(k);}
+function getEphemeral(){let sk=load('dl_secret'); if(sk){return nacl.box.keyPair.fromSecretKey(b58dec(sk));} const kp=nacl.box.keyPair(); save('dl_secret',b58enc(kp.secretKey)); return kp;}
+function encryptPayload(obj, phantomPubB58, kp){const shared=nacl.box.before(b58dec(phantomPubB58), kp.secretKey); const nonce=nacl.randomBytes(24); const enc=nacl.box.after(new TextEncoder().encode(JSON.stringify(obj)), nonce, shared); return {nonce:b58enc(nonce), payload:b58enc(enc), shared};}
+function decryptPayload(dataB58, nonceB58, phantomPubB58, kp){const shared=nacl.box.before(b58dec(phantomPubB58), kp.secretKey); const dec=nacl.box.open.after(b58dec(dataB58), b58dec(nonceB58), shared); if(!dec) throw new Error('decrypt failed'); return JSON.parse(new TextDecoder().decode(dec));}
+
+document.getElementById('btnDl1').onclick=()=>{const kp=getEphemeral(); const url='https://phantom.app/ul/v1/connect?app_url='+encodeURIComponent(pageUrl)+'&dapp_encryption_public_key='+b58enc(kp.publicKey)+'&redirect_link='+encodeURIComponent(pageUrl+'?step=connected')+'&cluster=mainnet-beta'; location.href=url;};
+document.getElementById('btnDl2').onclick=()=>{const kp=getEphemeral(); const phantomPub=load('dl_phantom_pub'); const session=load('dl_session'); if(!phantomPub||!session){out.textContent='连接信息丢失，请重新点第一步。';return;} const message=document.getElementById('msg').textContent.trim(); const msgB58=b58enc(new TextEncoder().encode(message)); const {nonce,payload}=encryptPayload({session:session, message:msgB58}, phantomPub, kp); const url='https://phantom.app/ul/v1/signMessage?dapp_encryption_public_key='+b58enc(kp.publicKey)+'&nonce='+nonce+'&redirect_link='+encodeURIComponent(pageUrl+'?step=signed')+'&payload='+payload; location.href=url;};
+
+(function handleRedirect(){const q=new URLSearchParams(location.search); const step=q.get('step'); if(!step) return; const kp=getEphemeral();
+ if(step==='connected'){const phantomPub=q.get('phantom_encryption_public_key'); const nonce=q.get('nonce'); const data=q.get('data'); if(q.get('errorCode')){out.textContent='连接被取消：'+q.get('errorMessage');return;} try{const dec=decryptPayload(data, nonce, phantomPub, kp); save('dl_phantom_pub', phantomPub); save('dl_session', dec.session); if(dec.public_key!==TARGET){out.textContent='连上的钱包是 '+dec.public_key+'，不是 DUyg...HRW6。请在 Phantom 里切换到那个钱包，重新点第一步。'; return;} out.textContent='已连接 Phantom（DUyg...HRW6）。请点第二步签名。'; document.getElementById('btnDl2').style.display='block'; document.getElementById('btnDl1').style.display='none';}catch(e){out.textContent='连接结果解析失败：'+e.message;}}
+ if(step==='signed'){const phantomPub=load('dl_phantom_pub'); const nonce=q.get('nonce'); const data=q.get('data'); if(q.get('errorCode')){out.textContent='签名被取消：'+q.get('errorMessage');return;} try{const dec=decryptPayload(data, nonce, phantomPub, kp); const sigBytes=b58dec(dec.signature); out.textContent='WALLET: '+TARGET+'\nSIGNATURE_B58: '+dec.signature+'\nSIGNATURE_B64: '+b64(sigBytes);}catch(e){out.textContent='签名结果解析失败：'+e.message;}}
+})();
 </script>
 </body>
 </html>
